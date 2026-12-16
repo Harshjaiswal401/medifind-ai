@@ -1,9 +1,9 @@
 
 import os
 import uuid
+from fastapi import Query
 from pathlib import Path
 from backend.app.rag import ingest_text, search_knowledge
-from fastapi import Query
 from pydantic import BaseModel
 import pandas as pd
 from pypdf import PdfReader
@@ -14,7 +14,7 @@ from fastapi import APIRouter, UploadFile, File, HTTPException
 
 router = APIRouter()
 
-UPLOAD_DIR = Path("backend/uploads")
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "backend/uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {

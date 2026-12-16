@@ -1,10 +1,11 @@
 
+import os
 import chromadb
 import uuid
 from pathlib import Path
 
 # Permanent vector database
-DB_PATH = Path("backend/chroma_db")
+DB_PATH = Path(os.getenv("CHROMA_DB_DIR", "backend/chroma_db"))
 DB_PATH.mkdir(parents=True, exist_ok=True)
 
 client = chromadb.PersistentClient(
