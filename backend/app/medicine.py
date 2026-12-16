@@ -2,10 +2,13 @@
 import os
 import uuid
 from pathlib import Path
-
+from backend.app.rag import ingest_text, search_knowledge
+from fastapi import Query
+from pydantic import BaseModel
 import pandas as pd
 from pypdf import PdfReader
 from docx import Document
+from backend.app.llm import generate_answer, generate_symptom_guidance
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
@@ -128,10 +131,10 @@ async def upload_medicine_document(
 
         # Save complete extracted text
         text_path = UPLOAD_DIR / f"{file_id}.txt"
-        text_path.write_text(
-            extracted_text,
-            encoding="utf-8"
-        )
+        chunks_added = ingest_text(
+              extracted_text,
+              file_id,
+               file.filename )
 
         return {
             "success": True,
@@ -153,4 +156,132 @@ async def upload_medicine_document(
         raise HTTPException(
             status_code=500,
             detail=f"Document processing failed: {str(e)}"
+        )
+
+@router.get("/search")
+def search_medicine(
+    q: str = Query(..., min_length=2)
+):
+    try:
+        results = search_knowledge(q, results=3)
+
+        return {
+            "success": True,
+            "question": q,
+            "results_found": len(results),
+            "results": results
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Search failed: {str(e)}"
+        )
+
+class ChatRequest(BaseModel):
+    question: str
+
+
+@router.post("/chat")
+def medicine_chat(request: ChatRequest):
+
+    try:
+        question = request.question.strip()
+
+        if len(question) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter a valid question."
+            )
+
+        # Step 1: Retrieve relevant information
+        results = search_knowledge(
+            question,
+            results=5
+        )
+
+        if not results:
+            return {
+                "success": True,
+                "answer": (
+                    "Sorry, I could not find relevant "
+                    "information in the uploaded documents."
+                ),
+                "sources": []
+            }
+
+        # Step 2: Prepare document context
+        context_parts = []
+        sources = []
+
+        for item in results:
+            context_parts.append(
+                f"""
+Source: {item['source']}
+Chunk: {item['chunk_index']}
+Content:
+{item['content']}
+"""
+            )
+
+            sources.append({
+                "filename": item["source"],
+                "chunk_index": item["chunk_index"]
+            })
+
+        context = "\n\n".join(context_parts)
+
+        # Step 3: Ask Gemini
+        answer = generate_answer(
+            question,
+            context
+        )
+
+        return {
+            "success": True,
+            "question": question,
+            "answer": answer,
+            "sources": sources
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"AI Chat Error: {str(e)}"
+        )
+
+class SymptomRequest(BaseModel):
+    symptoms: str
+
+
+@router.post("/symptoms")
+def symptom_assistant(request: SymptomRequest):
+
+    try:
+        symptoms = request.symptoms.strip()
+
+        if len(symptoms) < 3:
+            raise HTTPException(
+                status_code=400,
+                detail="Please describe your symptoms."
+            )
+
+        guidance = generate_symptom_guidance(symptoms)
+
+        return {
+            "success": True,
+            "symptoms": symptoms,
+            "guidance": guidance
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Symptom Assistant Error: {str(e)}"
         )

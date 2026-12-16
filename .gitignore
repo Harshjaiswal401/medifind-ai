@@ -1,0 +1,23 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Frontend
+node_modules/
+dist/
+
+# Local database and uploaded files
+backend/chroma_db/
+backend/uploads/
+
+# Editor and OS files
+.vscode/
+.DS_Store
